@@ -176,6 +176,18 @@ function App() {
   const [infraQuery, setInfraQuery] = useState("");
   const [currentTime, setCurrentTime] = useState(new Date());
   
+  // Shodan state
+  const [shodanQuery, setShodanQuery] = useState("");
+  const [shodanResults, setShodanResults] = useState([]);
+  const [shodanTotal, setShodanTotal] = useState(0);
+  const [shodanLoading, setShodanLoading] = useState(false);
+  const [selectedHost, setSelectedHost] = useState(null);
+  const [hostDetails, setHostDetails] = useState(null);
+  const [shodanApiInfo, setShodanApiInfo] = useState(null);
+  const [cveSearch, setCveSearch] = useState("");
+  const [cveResults, setCveResults] = useState([]);
+  const [ipSearch, setIpSearch] = useState("");
+  
   const chatEndRef = useRef(null);
   const globeRef = useRef();
 
@@ -219,6 +231,87 @@ function App() {
     setIsLoading(false);
   };
 
+  // Shodan functions
+  const searchShodan = async () => {
+    if (!shodanQuery.trim()) return;
+    setShodanLoading(true);
+    try {
+      const response = await axios.get(`${API}/shodan/search?query=${encodeURIComponent(shodanQuery)}`);
+      setShodanResults(response.data.results || []);
+      setShodanTotal(response.data.total || 0);
+    } catch (error) {
+      console.error("Error searching Shodan:", error);
+      // If search fails (free plan), show a message
+      if (error.response?.status === 400) {
+        alert("La búsqueda general requiere un plan de pago de Shodan. Usa 'Buscar por IP' que está disponible en el plan gratuito.");
+      }
+    }
+    setShodanLoading(false);
+  };
+
+  const searchByIP = async () => {
+    if (!ipSearch.trim()) return;
+    setShodanLoading(true);
+    setHostDetails(null);
+    try {
+      const response = await axios.get(`${API}/shodan/host/${ipSearch.trim()}`);
+      setHostDetails(response.data);
+      setShodanResults([{
+        ip: response.data.ip,
+        port: response.data.ports?.[0] || 0,
+        country: response.data.country,
+        city: response.data.city,
+        latitude: response.data.latitude,
+        longitude: response.data.longitude,
+        org: response.data.org,
+        product: response.data.services?.[0]?.product || 'Unknown',
+        version: response.data.services?.[0]?.version || '',
+        vulnerabilities: response.data.vulnerabilities || []
+      }]);
+      setShodanTotal(1);
+    } catch (error) {
+      console.error("Error getting host details:", error);
+      alert("Error buscando IP: " + (error.response?.data?.detail || error.message));
+    }
+    setShodanLoading(false);
+  };
+
+  const getHostDetails = async (ip) => {
+    setSelectedHost(ip);
+    setShodanLoading(true);
+    try {
+      const response = await axios.get(`${API}/shodan/host/${ip}`);
+      setHostDetails(response.data);
+    } catch (error) {
+      console.error("Error getting host details:", error);
+      alert("Error obteniendo detalles: " + (error.response?.data?.detail || error.message));
+    }
+    setShodanLoading(false);
+  };
+
+  const searchVulnerableSystems = async () => {
+    if (!cveSearch.trim()) return;
+    setShodanLoading(true);
+    try {
+      const response = await axios.get(`${API}/shodan/vuln-search?cve=${encodeURIComponent(cveSearch)}`);
+      setCveResults(response.data.results || []);
+      setShodanTotal(response.data.total_affected || 0);
+    } catch (error) {
+      console.error("Error searching CVE:", error);
+      alert("Error buscando CVE: " + (error.response?.data?.detail || error.message));
+    }
+    setShodanLoading(false);
+  };
+
+  const fetchShodanInfo = useCallback(async () => {
+    try {
+      const response = await axios.get(`${API}/shodan/info`);
+      setShodanApiInfo(response.data);
+    } catch (error) {
+      console.error("Error fetching Shodan info:", error);
+    }
+  }, []);
+
   // Send message to AI
   const sendMessage = async () => {
     if (!inputMessage.trim() || isLoading) return;
@@ -261,6 +354,7 @@ function App() {
     fetchAttacks();
     fetchStats();
     fetchNews();
+    fetchShodanInfo();
 
     const attackInterval = setInterval(fetchAttacks, 5000);
     const statsInterval = setInterval(fetchStats, 10000);
@@ -271,7 +365,7 @@ function App() {
       clearInterval(statsInterval);
       clearInterval(timeInterval);
     };
-  }, [fetchAttacks, fetchStats, fetchNews]);
+  }, [fetchAttacks, fetchStats, fetchNews, fetchShodanInfo]);
 
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -353,6 +447,7 @@ function App() {
     { id: "ai", name: "Sistema Multi-IA", icon: Brain },
     { id: "stats", name: "Estadísticas", icon: BarChart3 },
     { id: "news", name: "Noticias", icon: Newspaper },
+    { id: "shodan", name: "Shodan.io", icon: Search },
     { id: "infrastructure", name: "Infraestructura", icon: Server },
   ];
 
@@ -1034,6 +1129,348 @@ function App() {
                 <p className="text-xs text-gray-500 mt-3 text-center">
                   Transmisión de noticias de ciberseguridad
                 </p>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Shodan.io Real Section */}
+        {activeSection === "shodan" && (
+          <div className="space-y-5" data-testid="shodan-section">
+            <h2 className="section-title">SHODAN.IO - BÚSQUEDA DE VULNERABILIDADES REAL</h2>
+            
+            {/* API Info */}
+            {shodanApiInfo && (
+              <div className="grid grid-cols-4 gap-4">
+                <div className="cyber-panel p-4 text-center">
+                  <div className="text-2xl font-bold text-cyan-400">{shodanApiInfo.plan}</div>
+                  <div className="text-xs text-gray-400">Plan</div>
+                </div>
+                <div className="cyber-panel p-4 text-center">
+                  <div className="text-2xl font-bold text-green-400">{shodanApiInfo.query_credits}</div>
+                  <div className="text-xs text-gray-400">Query Credits</div>
+                </div>
+                <div className="cyber-panel p-4 text-center">
+                  <div className="text-2xl font-bold text-purple-400">{shodanApiInfo.scan_credits}</div>
+                  <div className="text-xs text-gray-400">Scan Credits</div>
+                </div>
+                <div className="cyber-panel p-4 text-center">
+                  <div className="text-2xl font-bold text-orange-400">{shodanTotal.toLocaleString()}</div>
+                  <div className="text-xs text-gray-400">Resultados Totales</div>
+                </div>
+              </div>
+            )}
+
+            {/* Search Panels */}
+            <div className="grid grid-cols-3 gap-5">
+              {/* IP Search - FREE */}
+              <div className="cyber-panel p-5 border-2 border-green-500/50">
+                <div className="panel-title mb-4">
+                  <div className="panel-title-icon">
+                    <Target size={14} color="#00ff88" />
+                  </div>
+                  BUSCAR POR IP <span className="text-green-400 text-xs ml-2">GRATIS</span>
+                </div>
+                <div className="flex gap-3 mb-4">
+                  <input
+                    type="text"
+                    className="cyber-input flex-1"
+                    placeholder="Ej: 8.8.8.8, 1.1.1.1..."
+                    value={ipSearch}
+                    onChange={(e) => setIpSearch(e.target.value)}
+                    onKeyPress={(e) => e.key === "Enter" && searchByIP()}
+                    data-testid="ip-search-input"
+                  />
+                  <button
+                    className="cyber-btn"
+                    onClick={searchByIP}
+                    disabled={shodanLoading}
+                    data-testid="ip-search-btn"
+                    style={{ borderColor: "#00ff88", color: "#00ff88" }}
+                  >
+                    {shodanLoading ? <Loader2 size={16} className="animate-spin" /> : <Search size={16} />}
+                  </button>
+                </div>
+                <div className="text-xs text-gray-500 space-y-1">
+                  <p className="text-green-400">✓ Disponible en plan gratuito</p>
+                  <p>IPs de ejemplo para probar:</p>
+                  <p className="text-cyan-400">• 8.8.8.8 - Google DNS</p>
+                  <p className="text-cyan-400">• 1.1.1.1 - Cloudflare DNS</p>
+                </div>
+              </div>
+
+              {/* General Search */}
+              <div className="cyber-panel p-5">
+                <div className="panel-title mb-4">
+                  <div className="panel-title-icon">
+                    <Search size={14} color="#00f0ff" />
+                  </div>
+                  BÚSQUEDA GENERAL <span className="text-yellow-400 text-xs ml-2">PREMIUM</span>
+                </div>
+                <div className="flex gap-3 mb-4">
+                  <input
+                    type="text"
+                    className="cyber-input flex-1"
+                    placeholder="Ej: apache vuln:CVE-2024, port:22 country:ES..."
+                    value={shodanQuery}
+                    onChange={(e) => setShodanQuery(e.target.value)}
+                    onKeyPress={(e) => e.key === "Enter" && searchShodan()}
+                    data-testid="shodan-search-input"
+                  />
+                  <button
+                    className="cyber-btn"
+                    onClick={searchShodan}
+                    disabled={shodanLoading}
+                    data-testid="shodan-search-btn"
+                  >
+                    {shodanLoading ? <Loader2 size={16} className="animate-spin" /> : <Search size={16} />}
+                  </button>
+                </div>
+                <div className="text-xs text-gray-500 space-y-1">
+                  <p className="text-yellow-400">⚠ Requiere créditos de Shodan</p>
+                  <p className="text-cyan-400">• vuln:CVE-2024 - Buscar por CVE</p>
+                  <p className="text-cyan-400">• port:3389 country:US - RDP en USA</p>
+                </div>
+              </div>
+
+              {/* CVE Search */}
+              <div className="cyber-panel p-5">
+                <div className="panel-title mb-4">
+                  <div className="panel-title-icon">
+                    <Bug size={14} color="#ff0044" />
+                  </div>
+                  BUSCAR POR CVE
+                </div>
+                <div className="flex gap-3 mb-4">
+                  <input
+                    type="text"
+                    className="cyber-input flex-1"
+                    placeholder="CVE-2024-XXXX o CVE-2023-XXXX"
+                    value={cveSearch}
+                    onChange={(e) => setCveSearch(e.target.value)}
+                    onKeyPress={(e) => e.key === "Enter" && searchVulnerableSystems()}
+                    data-testid="cve-search-input"
+                  />
+                  <button
+                    className="cyber-btn danger"
+                    onClick={searchVulnerableSystems}
+                    disabled={shodanLoading}
+                    data-testid="cve-search-btn"
+                  >
+                    {shodanLoading ? <Loader2 size={16} className="animate-spin" /> : <AlertTriangle size={16} />}
+                  </button>
+                </div>
+                <div className="text-xs text-gray-500 space-y-1">
+                  <p>CVEs populares recientes:</p>
+                  <p className="text-red-400">• CVE-2024-3400 - PAN-OS RCE</p>
+                  <p className="text-red-400">• CVE-2024-21887 - Ivanti Connect</p>
+                  <p className="text-red-400">• CVE-2023-34362 - MOVEit Transfer</p>
+                </div>
+              </div>
+            </div>
+
+            {/* Results Table */}
+            {(shodanResults.length > 0 || cveResults.length > 0) && (
+              <div className="cyber-panel p-5">
+                <div className="panel-title mb-4">
+                  <div className="panel-title-icon">
+                    <Server size={14} color="#00f0ff" />
+                  </div>
+                  DISPOSITIVOS CON VULNERABILIDADES ({shodanTotal.toLocaleString()} encontrados)
+                </div>
+                <div className="overflow-x-auto max-h-96">
+                  <table className="infra-table">
+                    <thead>
+                      <tr>
+                        <th>IP</th>
+                        <th>Puerto</th>
+                        <th>País/Ciudad</th>
+                        <th>Organización</th>
+                        <th>Producto</th>
+                        <th>Vulnerabilidades</th>
+                        <th>Acciones</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {(shodanResults.length > 0 ? shodanResults : cveResults).map((device, idx) => (
+                        <tr key={idx}>
+                          <td style={{ color: "#00f0ff", fontFamily: "JetBrains Mono" }}>{device.ip}</td>
+                          <td>{device.port}</td>
+                          <td>
+                            <div>{device.country}</div>
+                            <div className="text-xs text-gray-500">{device.city}</div>
+                          </td>
+                          <td className="text-xs">{device.org || 'N/A'}</td>
+                          <td>
+                            <div>{device.product || 'Unknown'}</div>
+                            <div className="text-xs text-gray-500">{device.version}</div>
+                          </td>
+                          <td>
+                            {device.vulnerabilities && device.vulnerabilities.length > 0 ? (
+                              <div className="space-y-1">
+                                {device.vulnerabilities.slice(0, 3).map((v, i) => (
+                                  <span key={i} className="vuln-score critical text-xs mr-1">
+                                    {v.cve}
+                                  </span>
+                                ))}
+                                {device.vulnerabilities.length > 3 && (
+                                  <span className="text-xs text-gray-400">+{device.vulnerabilities.length - 3} más</span>
+                                )}
+                              </div>
+                            ) : (
+                              <span className="text-gray-500 text-xs">-</span>
+                            )}
+                          </td>
+                          <td>
+                            <button
+                              className="cyber-btn text-xs py-1 px-2"
+                              onClick={() => getHostDetails(device.ip)}
+                            >
+                              Detalles
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+
+            {/* Host Details Modal */}
+            {hostDetails && (
+              <div className="cyber-panel p-5 border-2 border-cyan-500">
+                <div className="flex justify-between items-center mb-4">
+                  <div className="panel-title">
+                    <div className="panel-title-icon">
+                      <Target size={14} color="#ff0044" />
+                    </div>
+                    DETALLES DEL HOST: {hostDetails.ip}
+                  </div>
+                  <button
+                    className="cyber-btn danger text-xs"
+                    onClick={() => setHostDetails(null)}
+                  >
+                    CERRAR
+                  </button>
+                </div>
+                
+                <div className="grid grid-cols-3 gap-4 mb-4">
+                  <div className="bg-black/30 p-3 rounded">
+                    <div className="text-xs text-gray-400">Ubicación</div>
+                    <div className="text-cyan-400">{hostDetails.country}, {hostDetails.city}</div>
+                    <div className="text-xs text-gray-500">Lat: {hostDetails.latitude}, Lng: {hostDetails.longitude}</div>
+                  </div>
+                  <div className="bg-black/30 p-3 rounded">
+                    <div className="text-xs text-gray-400">Organización</div>
+                    <div className="text-cyan-400">{hostDetails.org}</div>
+                    <div className="text-xs text-gray-500">ISP: {hostDetails.isp}</div>
+                  </div>
+                  <div className="bg-black/30 p-3 rounded">
+                    <div className="text-xs text-gray-400">Sistema</div>
+                    <div className="text-cyan-400">{hostDetails.os || 'Unknown'}</div>
+                    <div className="text-xs text-gray-500">Puertos: {hostDetails.ports?.join(', ')}</div>
+                  </div>
+                </div>
+
+                {/* Vulnerabilities */}
+                {hostDetails.vulnerabilities && hostDetails.vulnerabilities.length > 0 && (
+                  <div className="mb-4">
+                    <div className="text-sm font-bold text-red-400 mb-2">
+                      VULNERABILIDADES DETECTADAS ({hostDetails.vuln_count})
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {hostDetails.vulnerabilities.map((v, i) => (
+                        <span key={i} className="vuln-score critical">
+                          {v.cve}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Services */}
+                {hostDetails.services && hostDetails.services.length > 0 && (
+                  <div>
+                    <div className="text-sm font-bold text-cyan-400 mb-2">SERVICIOS EXPUESTOS</div>
+                    <div className="space-y-2">
+                      {hostDetails.services.map((s, i) => (
+                        <div key={i} className="bg-black/30 p-2 rounded">
+                          <div className="flex justify-between">
+                            <span className="text-cyan-400">Puerto {s.port}/{s.protocol}</span>
+                            <span className="text-gray-400">{s.product} {s.version}</span>
+                          </div>
+                          {s.banner && (
+                            <pre className="text-xs text-gray-500 mt-1 overflow-x-auto">{s.banner}</pre>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Map with vulnerable hosts */}
+            {(shodanResults.length > 0 || cveResults.length > 0) && (
+              <div className="cyber-panel">
+                <div className="panel-header">
+                  <div className="panel-title">
+                    <div className="panel-title-icon">
+                      <GlobeIcon size={14} color="#00f0ff" />
+                    </div>
+                    MAPA DE DISPOSITIVOS VULNERABLES
+                  </div>
+                </div>
+                <div style={{ height: "400px" }}>
+                  <MapContainer
+                    center={[20, 0]}
+                    zoom={2}
+                    style={{ height: "100%", width: "100%" }}
+                    scrollWheelZoom={true}
+                  >
+                    <TileLayer
+                      url="https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
+                      attribution='&copy; <a href="https://carto.com/">CARTO</a>'
+                    />
+                    {(shodanResults.length > 0 ? shodanResults : cveResults)
+                      .filter(d => d.latitude && d.longitude)
+                      .map((device, idx) => (
+                        <Marker 
+                          key={idx} 
+                          position={[device.latitude, device.longitude]}
+                        >
+                          <Popup>
+                            <div className="text-black">
+                              <strong>{device.ip}</strong><br />
+                              {device.country}, {device.city}<br />
+                              Puerto: {device.port}<br />
+                              Org: {device.org}<br />
+                              {device.vulnerabilities?.length > 0 && (
+                                <span className="text-red-600">
+                                  Vulns: {device.vulnerabilities.length}
+                                </span>
+                              )}
+                            </div>
+                          </Popup>
+                        </Marker>
+                      ))}
+                  </MapContainer>
+                </div>
+              </div>
+            )}
+
+            {/* Warning */}
+            <div className="cyber-panel p-4 border-l-4 border-red-500">
+              <div className="flex items-center gap-3">
+                <AlertTriangle size={24} color="#ff0044" />
+                <div>
+                  <h4 style={{ color: "#ff0044", fontFamily: "Orbitron" }}>ADVERTENCIA LEGAL</h4>
+                  <p className="text-xs text-gray-400 mt-1">
+                    Esta herramienta utiliza datos reales de Shodan.io. El acceso no autorizado a sistemas informáticos es ilegal.
+                    Use esta información solo para propósitos de investigación, defensa y educación en ciberseguridad.
+                  </p>
+                </div>
               </div>
             </div>
           </div>

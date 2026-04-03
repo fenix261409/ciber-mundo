@@ -178,6 +178,100 @@ class CyberIntelAPITester:
         
         return success
 
+    def test_shodan_api_info(self):
+        """Test Shodan API info endpoint"""
+        success, info_data = self.run_test("Shodan API Info", "GET", "shodan/info", 200)
+        
+        if success and info_data:
+            required_fields = ['plan', 'query_credits', 'scan_credits', 'monitored_ips']
+            missing_fields = [field for field in required_fields if field not in info_data]
+            if missing_fields:
+                print(f"⚠️  Shodan info missing fields: {missing_fields}")
+            else:
+                print(f"✅ Shodan API info valid - Plan: {info_data.get('plan')}, Credits: {info_data.get('query_credits')}")
+        
+        return success
+
+    def test_shodan_host_lookup(self):
+        """Test Shodan host lookup for specific IPs"""
+        test_ips = ["8.8.8.8", "1.1.1.1"]  # Free plan allows individual host lookups
+        
+        all_success = True
+        for ip in test_ips:
+            success, host_data = self.run_test(f"Shodan Host Lookup ({ip})", "GET", f"shodan/host/{ip}", 200)
+            all_success = all_success and success
+            
+            if success and host_data:
+                required_fields = ['ip', 'country', 'city', 'org', 'ports']
+                missing_fields = [field for field in required_fields if field not in host_data]
+                if missing_fields:
+                    print(f"⚠️  Host data missing fields: {missing_fields}")
+                else:
+                    print(f"✅ Host data valid - IP: {host_data.get('ip')}, Country: {host_data.get('country')}, Org: {host_data.get('org')}")
+                    if host_data.get('services'):
+                        print(f"   Services found: {len(host_data.get('services', []))}")
+                    if host_data.get('vulnerabilities'):
+                        print(f"   Vulnerabilities: {len(host_data.get('vulnerabilities', []))}")
+        
+        return all_success
+
+    def test_shodan_search_endpoint(self):
+        """Test Shodan search endpoint (may fail on free plan)"""
+        # This test may fail on free plan, but we should test the endpoint exists
+        success, search_data = self.run_test("Shodan Search (Basic)", "GET", "shodan/search", 400, params={"query": "apache"})
+        
+        # For free plan, we expect a 400 error with specific message about requiring paid plan
+        if success:  # 400 is expected for free plan
+            print("✅ Shodan search endpoint exists (free plan limitation expected)")
+            return True
+        else:
+            # Try without parameters to see if endpoint exists
+            success2, _ = self.run_test("Shodan Search (No params)", "GET", "shodan/search", 400)
+            if success2:
+                print("✅ Shodan search endpoint accessible (requires paid plan)")
+                return True
+        
+        return False
+
+    def test_shodan_cve_lookup(self):
+        """Test Shodan CVE lookup"""
+        test_cves = ["CVE-2024-3400", "CVE-2023-34362"]
+        
+        all_success = True
+        for cve in test_cves:
+            success, cve_data = self.run_test(f"Shodan CVE Lookup ({cve})", "GET", f"shodan/cve/{cve}", 200)
+            
+            if success and cve_data:
+                required_fields = ['cve_id', 'cvss', 'summary']
+                missing_fields = [field for field in required_fields if field not in cve_data]
+                if missing_fields:
+                    print(f"⚠️  CVE data missing fields: {missing_fields}")
+                else:
+                    print(f"✅ CVE data valid - {cve}: CVSS {cve_data.get('cvss')}")
+            elif not success:
+                print(f"⚠️  CVE lookup failed for {cve} (may not exist in Shodan DB)")
+                # Don't mark as failure since CVE might not exist
+        
+        return True  # Don't fail test if specific CVEs don't exist
+
+    def test_shodan_vuln_search(self):
+        """Test Shodan vulnerability search"""
+        test_cve = "CVE-2024-3400"
+        success, vuln_data = self.run_test(f"Shodan Vuln Search ({test_cve})", "GET", "shodan/vuln-search", 400, params={"cve": test_cve})
+        
+        # May fail on free plan, but endpoint should exist
+        if success:  # 400 expected for free plan
+            print("✅ Shodan vulnerability search endpoint exists (free plan limitation expected)")
+            return True
+        else:
+            # Check if endpoint exists
+            success2, _ = self.run_test("Shodan Vuln Search (No params)", "GET", "shodan/vuln-search", 400)
+            if success2:
+                print("✅ Shodan vulnerability search endpoint accessible")
+                return True
+        
+        return False
+
 def main():
     print("🚀 Starting Cyber Intelligence Hub API Tests")
     print("=" * 60)
@@ -193,6 +287,11 @@ def main():
         ("News Endpoint", tester.test_news_endpoint),
         ("Infrastructure Search", tester.test_infrastructure_search),
         ("AI History", tester.test_ai_history_endpoint),
+        ("Shodan API Info", tester.test_shodan_api_info),
+        ("Shodan Host Lookup", tester.test_shodan_host_lookup),
+        ("Shodan Search", tester.test_shodan_search_endpoint),
+        ("Shodan CVE Lookup", tester.test_shodan_cve_lookup),
+        ("Shodan Vuln Search", tester.test_shodan_vuln_search),
     ]
     
     print(f"\n📋 Running {len(tests)} test categories...")

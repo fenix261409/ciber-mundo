@@ -22,6 +22,11 @@ db = client[os.environ['DB_NAME']]
 # Emergent LLM Key
 EMERGENT_LLM_KEY = os.environ.get('EMERGENT_LLM_KEY')
 
+# Shodan API
+SHODAN_API_KEY = os.environ.get('SHODAN_API_KEY')
+import shodan
+shodan_api = shodan.Shodan(SHODAN_API_KEY) if SHODAN_API_KEY else None
+
 # Create the main app
 app = FastAPI()
 
@@ -288,7 +293,7 @@ async def get_attack_stats():
 async def get_cyber_news():
     return CYBER_NEWS
 
-# Simulated infrastructure search (Shodan-like)
+# Simulated infrastructure search (Shodan-like) - FALLBACK
 @api_router.get("/infrastructure/search")
 async def search_infrastructure(query: str = "webcam"):
     devices = []
@@ -316,6 +321,193 @@ async def search_infrastructure(query: str = "webcam"):
             "last_seen": datetime.now(timezone.utc).isoformat()
         })
     return {"query": query, "results": devices, "total": len(devices)}
+
+# ==================== SHODAN REAL INTEGRATION ====================
+
+# Search Shodan for vulnerable devices
+@api_router.get("/shodan/search")
+async def shodan_search(query: str = "vuln:CVE-2024"):
+    if not shodan_api:
+        raise HTTPException(status_code=500, detail="Shodan API key not configured")
+    
+    try:
+        results = shodan_api.search(query, limit=50)
+        devices = []
+        
+        for match in results.get('matches', []):
+            # Extract vulnerability info
+            vulns = match.get('vulns', {})
+            vuln_list = []
+            for cve_id, cve_data in vulns.items():
+                vuln_list.append({
+                    "cve": cve_id,
+                    "cvss": cve_data.get('cvss', 'N/A'),
+                    "verified": cve_data.get('verified', False)
+                })
+            
+            # Get location info
+            location = match.get('location', {})
+            
+            devices.append({
+                "ip": match.get('ip_str', 'Unknown'),
+                "port": match.get('port', 0),
+                "hostnames": match.get('hostnames', []),
+                "country": location.get('country_name', 'Unknown'),
+                "city": location.get('city', 'Unknown'),
+                "latitude": location.get('latitude', 0),
+                "longitude": location.get('longitude', 0),
+                "isp": match.get('isp', 'Unknown'),
+                "org": match.get('org', 'Unknown'),
+                "os": match.get('os', 'Unknown'),
+                "product": match.get('product', 'Unknown'),
+                "version": match.get('version', 'Unknown'),
+                "vulnerabilities": vuln_list,
+                "vuln_count": len(vuln_list),
+                "banner": match.get('data', '')[:200] if match.get('data') else '',
+                "last_update": match.get('timestamp', datetime.now(timezone.utc).isoformat())
+            })
+        
+        return {
+            "query": query,
+            "total": results.get('total', 0),
+            "results": devices
+        }
+    except shodan.APIError as e:
+        logging.error(f"Shodan API error: {str(e)}")
+        raise HTTPException(status_code=400, detail=f"Shodan error: {str(e)}")
+
+# Get info for specific IP
+@api_router.get("/shodan/host/{ip}")
+async def shodan_host_info(ip: str):
+    if not shodan_api:
+        raise HTTPException(status_code=500, detail="Shodan API key not configured")
+    
+    try:
+        host = shodan_api.host(ip)
+        
+        # Extract all vulnerabilities
+        vulns = host.get('vulns', [])
+        vuln_details = []
+        for vuln in vulns:
+            vuln_details.append({
+                "cve": vuln,
+                "verified": True
+            })
+        
+        # Extract services/ports
+        services = []
+        for item in host.get('data', []):
+            services.append({
+                "port": item.get('port', 0),
+                "protocol": item.get('transport', 'tcp'),
+                "product": item.get('product', 'Unknown'),
+                "version": item.get('version', ''),
+                "banner": item.get('data', '')[:300] if item.get('data') else ''
+            })
+        
+        return {
+            "ip": host.get('ip_str', ip),
+            "hostnames": host.get('hostnames', []),
+            "country": host.get('country_name', 'Unknown'),
+            "city": host.get('city', 'Unknown'),
+            "latitude": host.get('latitude', 0),
+            "longitude": host.get('longitude', 0),
+            "isp": host.get('isp', 'Unknown'),
+            "org": host.get('org', 'Unknown'),
+            "os": host.get('os', 'Unknown'),
+            "ports": host.get('ports', []),
+            "services": services,
+            "vulnerabilities": vuln_details,
+            "vuln_count": len(vulns),
+            "last_update": host.get('last_update', datetime.now(timezone.utc).isoformat())
+        }
+    except shodan.APIError as e:
+        logging.error(f"Shodan host lookup error: {str(e)}")
+        raise HTTPException(status_code=400, detail=f"Shodan error: {str(e)}")
+
+# Get CVE details from Shodan CVEDB
+@api_router.get("/shodan/cve/{cve_id}")
+async def shodan_cve_info(cve_id: str):
+    try:
+        import requests
+        # Use Shodan's CVEDB API directly (no auth required)
+        response = requests.get(f"https://cvedb.shodan.io/cve/{cve_id}", timeout=10)
+        
+        if response.status_code == 404:
+            raise HTTPException(status_code=404, detail=f"CVE {cve_id} not found in Shodan CVEDB")
+        elif response.status_code != 200:
+            raise HTTPException(status_code=400, detail=f"CVEDB error: {response.status_code}")
+        
+        cve_data = response.json()
+        return {
+            "cve_id": cve_id,
+            "cvss": cve_data.get('cvss', 'N/A'),
+            "cvss3": cve_data.get('cvss3', 'N/A'),
+            "summary": cve_data.get('summary', 'No description available'),
+            "references": cve_data.get('references', []),
+            "affected_products": cve_data.get('cpe', []),
+            "published": cve_data.get('published_time', 'Unknown'),
+            "epss": cve_data.get('epss', 'N/A'),
+            "kev": cve_data.get('kev', False)
+        }
+    except requests.RequestException as e:
+        logging.error(f"CVEDB request error: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Error connecting to CVEDB: {str(e)}")
+    except Exception as e:
+        logging.error(f"CVE lookup error: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Error processing CVE data: {str(e)}")
+
+# Search for devices with specific vulnerabilities
+@api_router.get("/shodan/vuln-search")
+async def shodan_vuln_search(cve: str = "CVE-2024-0001", limit: int = 20):
+    if not shodan_api:
+        raise HTTPException(status_code=500, detail="Shodan API key not configured")
+    
+    try:
+        query = f"vuln:{cve}"
+        results = shodan_api.search(query, limit=limit)
+        
+        devices = []
+        for match in results.get('matches', []):
+            location = match.get('location', {})
+            devices.append({
+                "ip": match.get('ip_str', 'Unknown'),
+                "port": match.get('port', 0),
+                "country": location.get('country_name', 'Unknown'),
+                "city": location.get('city', 'Unknown'),
+                "latitude": location.get('latitude', 0),
+                "longitude": location.get('longitude', 0),
+                "org": match.get('org', 'Unknown'),
+                "product": match.get('product', 'Unknown'),
+                "version": match.get('version', '')
+            })
+        
+        return {
+            "cve": cve,
+            "total_affected": results.get('total', 0),
+            "results": devices
+        }
+    except shodan.APIError as e:
+        logging.error(f"Shodan vuln search error: {str(e)}")
+        raise HTTPException(status_code=400, detail=f"Shodan error: {str(e)}")
+
+# Get Shodan API info (credits, usage)
+@api_router.get("/shodan/info")
+async def shodan_api_info():
+    if not shodan_api:
+        raise HTTPException(status_code=500, detail="Shodan API key not configured")
+    
+    try:
+        info = shodan_api.info()
+        return {
+            "plan": info.get('plan', 'Unknown'),
+            "query_credits": info.get('query_credits', 0),
+            "scan_credits": info.get('scan_credits', 0),
+            "monitored_ips": info.get('monitored_ips', 0)
+        }
+    except shodan.APIError as e:
+        logging.error(f"Shodan info error: {str(e)}")
+        raise HTTPException(status_code=400, detail=f"Shodan error: {str(e)}")
 
 # Get chat history
 @api_router.get("/ai/history")
