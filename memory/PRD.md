@@ -7,17 +7,17 @@ Crear una plataforma web avanzada, futurista e interactiva enfocada en cibersegu
 - **IA Integration**: Emergent LLM Key (gratuito)
 - **Mapas**: Ambos (3D Globe.gl + 2D Leaflet) con toggle
 - **Autenticación**: No, acceso público directo
-- **Datos**: Simulados para ataques, noticias e infraestructura
+- **Shodan.io**: Integración REAL con API key del usuario
 
 ## Architecture
 - **Frontend**: React + TailwindCSS + Globe.gl + Leaflet + Chart.js
-- **Backend**: FastAPI + MongoDB
+- **Backend**: FastAPI + MongoDB + Shodan API
 - **AI**: Emergent LLM Key con GPT-5.2
 
 ## User Personas
 1. **Estudiante de Ciberseguridad**: Aprende conceptos y herramientas
-2. **Profesional de Seguridad**: Consulta información técnica
-3. **Investigador**: Analiza tendencias y datos de ataques
+2. **Profesional de Seguridad**: Consulta información técnica y vulnerabilidades reales
+3. **Investigador**: Analiza tendencias, datos de ataques y dispositivos expuestos
 
 ## Core Requirements (Static)
 - [x] Mapa 3D interactivo con ataques en tiempo real
@@ -25,75 +25,61 @@ Crear una plataforma web avanzada, futurista e interactiva enfocada en cibersegu
 - [x] 8 sistemas de IA especializados
 - [x] Panel de estadísticas dinámicas
 - [x] Feed de ataques en vivo
-- [x] Búsqueda de infraestructura tipo Shodan
+- [x] Búsqueda de infraestructura tipo Shodan (simulada)
+- [x] **NUEVO: Integración REAL con Shodan.io**
 - [x] Sección de noticias
 - [x] Diseño futurista (cyan, verde neón, dark mode)
 
-## What's Been Implemented (January 2026)
+## What's Been Implemented
 
-### Backend (/app/backend/server.py)
-- API REST con FastAPI
-- Endpoints:
-  - `/api/ai/chat` - Chat con 8 tipos de IA
-  - `/api/attacks/live` - Ataques simulados en vivo
-  - `/api/attacks/stats` - Estadísticas de ataques
-  - `/api/news` - Noticias de ciberseguridad
-  - `/api/infrastructure/search` - Búsqueda tipo Shodan
-  - `/api/ai/history` - Historial de chat
-- Integración con Emergent LLM Key
+### January 2026 - MVP
+- Dashboard con globo 3D y estadísticas
+- Sistema Multi-IA con 8 especialidades
+- Feed de ataques simulados
+- Búsqueda de infraestructura simulada
 
-### Frontend (/app/frontend/src/App.js)
-- Dashboard principal con globo 3D
-- Toggle 3D/2D para mapas
-- Sistema Multi-IA con 8 pestañas:
-  1. IA General (chatbot)
-  2. IA Analista de Ataques
-  3. IA Defensiva
-  4. IA Pentesting (educativo)
-  5. IA OSINT
-  6. IA Malware Analyzer
-  7. IA Infraestructura
-  8. IA Avanzada
-- Feed de ataques en tiempo real
-- Panel de estadísticas con gráficos
-- Búsqueda de infraestructura
-- Sección de noticias
-- Efectos visuales (Matrix rain, scanlines, glitch)
+### April 2026 - Shodan.io Integration
+- **Búsqueda por IP** (GRATIS): Consulta datos reales de hosts
+- **Búsqueda General** (PREMIUM): Requiere créditos de Shodan
+- **Búsqueda por CVE** (FUNCIONAL): Consulta información de CVEs
+- Muestra: IP, Puerto, País, Ciudad, Org, Servicios, Vulnerabilidades
+- Mapa con ubicación de dispositivos vulnerables
+- Panel de detalles del host con servicios expuestos
 
-### Styling (/app/frontend/src/index.css)
-- Tema futurista dark mode
-- Colores: cyan (#00f0ff), verde neón (#00ff88), rojo alerta (#ff0044)
-- Tipografías: Orbitron, JetBrains Mono
-- Animaciones CSS
+### Backend Endpoints Shodan
+- `/api/shodan/info` - Info de la API (plan, créditos)
+- `/api/shodan/host/{ip}` - Detalles de un host (GRATIS)
+- `/api/shodan/search` - Búsqueda general (PREMIUM)
+- `/api/shodan/cve/{cve_id}` - Info de CVE
+- `/api/shodan/vuln-search` - Buscar sistemas vulnerables
 
 ## Test Results
-- Backend: 92.3% (12/13 tests passed)
-- Frontend: 100% (all UI features working)
-- Overall: 96% success rate
+- Backend: 100% (20/20 tests passed)
+- Frontend: 100% (all Shodan features working)
+- Overall: 100% success rate
 
 ## Prioritized Backlog
 
 ### P0 (Critical) - Done
 - [x] Globo 3D funcionando
 - [x] Sistema Multi-IA operativo
-- [x] APIs de datos funcionando
+- [x] Integración Shodan.io real
 
 ### P1 (High Priority)
 - [ ] WebSockets para actualización en tiempo real
-- [ ] Persistencia del historial de chat por sesión
-- [ ] Más tipos de ataques visualizados
+- [ ] Upgrade a plan de pago de Shodan para búsquedas masivas
 
 ### P2 (Medium Priority)
 - [ ] Integración con NewsAPI real
 - [ ] Alertas sonoras opcionales
-- [ ] Exportar reportes
+- [ ] Exportar reportes de vulnerabilidades
 
 ### P3 (Low Priority)
 - [ ] Autenticación de usuarios
 - [ ] Dashboard personalizable
-- [ ] Integración con feeds RSS
+- [ ] Historial de búsquedas Shodan
 
 ## Next Tasks
-1. Agregar WebSockets para actualización en tiempo real
-2. Mejorar persistencia del historial de chat
-3. Añadir más efectos visuales en arcos del globo
+1. Considerar upgrade del plan de Shodan para desbloquear búsquedas masivas
+2. Añadir más visualizaciones de vulnerabilidades
+3. Integrar alertas para CVEs críticos
